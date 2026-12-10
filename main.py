@@ -722,8 +722,6 @@ async def admin_products(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "admin_payment")
 async def admin_payment(callback: CallbackQuery, state: FSMContext):
-@dp.callback_query(F.data == "admin_payment")
-async def admin_payment(callback: CallbackQuery, state: FSMContext):
     if not is_admin(callback.from_user.id):
         await callback.answer("Нет доступа", show_alert=True)
         return
@@ -732,6 +730,7 @@ async def admin_payment(callback: CallbackQuery, state: FSMContext):
     await callback.message.answer(
         "💳 Отправьте новые реквизиты оплаты одним сообщением:"
     )
+    await callback.answer()
     await callback.answer()
 
 
