@@ -730,7 +730,7 @@ async def admin_payment(callback: CallbackQuery, state: FSMContext):
 
     await state.set_state(PaymentSettings.details)
     await callback.message.answer(
-        "Отправьте новые реквизиты оплаты одним сообщением:"
+        "💳 Отправьте новые реквизиты оплаты одним сообщением:"
     )
     await callback.answer()
 
@@ -741,11 +741,17 @@ async def save_payment(message: Message, state: FSMContext):
         await state.clear()
         return
 
-    await db.set_setting("payment_details", message.text)
+    details = (message.text or "").strip()
+
+    if not details:
+        await message.answer("Отправьте реквизиты текстовым сообщением.")
+        return
+
+    await db.set_setting("payment_details", details)
     await state.clear()
 
     await message.answer(
-        "✅ Реквизиты сохранены.",
+        "✅ Реквизиты сохранены!",
         reply_markup=admin_keyboard()
     )
 
@@ -759,14 +765,14 @@ async def admin_orders(callback: CallbackQuery):
     all_orders = await db.get_all_orders()
 
     if not all_orders:
-        text = "Заказов пока нет."
+        text = "📦 Заказов пока нет."
     else:
         text = "📦 ВСЕ ЗАКАЗЫ\n\n"
         for order in all_orders:
             text += (
                 f"№{order['id']} — {order['name']}\n"
-                f"Покупатель: {order['user_id']}\n"
-                f"{order['price']} ₽ • {order['status']}\n\n"
+                f"{order['price']} ₽ — {order['status']}\n"
+                f"Покупатель: {order['user_id']}\n\n"
             )
 
     await callback.message.edit_text(
@@ -783,17 +789,15 @@ async def admin_stats(callback: CallbackQuery):
         return
 
     all_orders = await db.get_all_orders()
-    products = await db.get_products()
-
     paid = [o for o in all_orders if o["status"] == "Оплачен"]
+
     revenue = sum(o["price"] for o in paid)
 
     text = (
         "📊 СТАТИСТИКА AERO SHOP\n\n"
-        f"🛍 Товаров: {len(products)}\n"
         f"📦 Всего заказов: {len(all_orders)}\n"
-        f"✅ Оплачено заказов: {len(paid)}\n"
-        f"💰 Подтверждённая выручка: {revenue} ₽"
+        f"✅ Оплачено: {len(paid)}\n"
+        f"💰 Выручка: {revenue} ₽"
     )
 
     await callback.message.edit_text(
@@ -805,10 +809,12 @@ async def admin_stats(callback: CallbackQuery):
 
 async def main():
     if not TOKEN:
-        raise RuntimeError("Не задан BOT_TOKEN в Railway Variables")
+        raise ValueError("Не найден BOT_TOKEN в переменных Railway.")
 
     await db.init_db()
     await seed_categories()
+
+    logging.info("AERO SHOP запущен!")
 
     await dp.start_polling(bot)
 
