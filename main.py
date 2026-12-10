@@ -722,3 +722,96 @@ async def admin_products(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "admin_payment")
 async def admin_payment(callback: CallbackQuery, state: F
+@dp.callback_query(F.data == "admin_payment")
+async def admin_payment(callback: CallbackQuery, state: FSMContext):
+    if not is_admin(callback.from_user.id):
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
+    await state.set_state(PaymentSettings.details)
+    await callback.message.answer(
+        "Отправьте новые реквизиты оплаты одним сообщением:"
+    )
+    await callback.answer()
+
+
+@dp.message(PaymentSettings.details)
+async def save_payment(message: Message, state: FSMContext):
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        return
+
+    await db.set_setting("payment_details", message.text)
+    await state.clear()
+
+    await message.answer(
+        "✅ Реквизиты сохранены.",
+        reply_markup=admin_keyboard()
+    )
+
+
+@dp.callback_query(F.data == "admin_orders")
+async def admin_orders(callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
+    all_orders = await db.get_all_orders()
+
+    if not all_orders:
+        text = "Заказов пока нет."
+    else:
+        text = "📦 ВСЕ ЗАКАЗЫ\n\n"
+        for order in all_orders:
+            text += (
+                f"№{order['id']} — {order['name']}\n"
+                f"Покупатель: {order['user_id']}\n"
+                f"{order['price']} ₽ • {order['status']}\n\n"
+            )
+
+    await callback.message.edit_text(
+        text,
+        reply_markup=back_keyboard("admin")
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "admin_stats")
+async def admin_stats(callback: CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
+    all_orders = await db.get_all_orders()
+    products = await db.get_products()
+
+    paid = [o for o in all_orders if o["status"] == "Оплачен"]
+    revenue = sum(o["price"] for o in paid)
+
+    text = (
+        "📊 СТАТИСТИКА AERO SHOP\n\n"
+        f"🛍 Товаров: {len(products)}\n"
+        f"📦 Всего заказов: {len(all_orders)}\n"
+        f"✅ Оплачено заказов: {len(paid)}\n"
+        f"💰 Подтверждённая выручка: {revenue} ₽"
+    )
+
+    await callback.message.edit_text(
+        text,
+        reply_markup=back_keyboard("admin")
+    )
+    await callback.answer()
+
+
+async def main():
+    if not TOKEN:
+        raise RuntimeError("Не задан BOT_TOKEN в Railway Variables")
+
+    await db.init_db()
+    await seed_categories()
+
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
